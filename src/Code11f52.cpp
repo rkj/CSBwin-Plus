@@ -7,6 +7,7 @@
 //#include "Objects.h"
 // Before CSB.h, which leaves #pragma pack(1) switched on
 #include "HeroStatsHooks.h"
+#include "Probe.h"
 #include "Dispatch.h"
 #include "CSB.h"
 #include "Data.h"
@@ -1021,6 +1022,8 @@ void ProcessMonsterDeleteFilter(i32 mapX, i32 mapY, DELETEMONSTERPARAMETERS *pdm
     {
       pRecord[subtype]++;
     };
+    if (pdmp->why == DMW_Damage)
+      ProbeMonsterDeath(attachedLevel, objMonster.idx(), mt, mapX, mapY);
     // The party arriving on a cell kills its whole group at once (a telefrag, or a landing
     // from a pit)
     int members = (pdmp->why == DMW_Movement2) ? pMonster->numMonM1() + 1 : 1;

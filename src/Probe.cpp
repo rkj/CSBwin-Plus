@@ -15,6 +15,20 @@ static int destination()
   return fd;
 }
 
+// Report damage deaths with the same group id as the live roster. An
+// empty square alone cannot distinguish a kill from a monster moving.
+static std::string deaths;
+
+void ProbeMonsterDeath(int level, int id, int type, int x, int y)
+{
+  if (destination() < 0) return;
+  std::ostringstream entry;
+  if (!deaths.empty()) entry << ',';
+  entry << R"({"level":)" << level << R"(,"id":)" << id << R"(,"type":)" << type
+        << R"(,"x":)" << x << R"(,"y":)" << y << '}';
+  deaths += entry.str();
+}
+
 // The live click handler consumes the last position sampled on a VBL.
 // The OS receiving a motion event alone does not confirm this happened.
 void ProbePointer(int x, int y)
@@ -88,7 +102,17 @@ void ProbeTick()
   // Viewport.cpp invalidates only the first byte of each rectangle.
   if (b.x1 == 0xff) s << "null";
   else s << '[' << (b.x1+b.x2)/2 << ',' << 33+(b.y1+b.y2)/2 << ']';
-  s << R"(,"party":[)";
+  // A damage flash temporarily hides the weapon buttons even for ready heroes.
+  s << R"(,"weapons_ready":)" << (d.Word20252 != 0);
+  s << R"(,"attacker":)" << d.AttackingCharacterOrdinal << R"(,"attacks":[)";
+  if (d.AttackingCharacterOrdinal)
+    for (int i=0; i<d.Word20248 && i<3; ++i)
+    {
+      if (i) s << ',';
+      s << (int)d.PossibleAttackTypes[i];
+    }
+  s << R"(],"deaths":[)" << deaths << R"(],"party":[)";
+  deaths.clear();
   for (int i=0; i<d.NumCharacter; ++i)
   {
     CHARDESC &c = d.hero[i];
@@ -103,6 +127,9 @@ void ProbeTick()
     s << R"(","hp":)" << c.HP() << R"(,"max_hp":)" << c.MaxHP()
       << R"(,"stamina":)" << c.Stamina() << R"(,"mana":)" << c.Mana()
       << R"(,"load":)" << c.load << R"(,"food":)" << c.food << R"(,"water":)" << c.water
+      << R"(,"weapon":)" << (c.Possession(1) == RNnul ? -1 : (int)GetBasicObjectType(c.Possession(1)))
+      << R"(,"position":)" << (int)c.charPosition
+      << R"(,"disabled":)" << ((c.charFlags & CHARFLAG_attackDisable) != 0)
       << R"(,"busy":)" << (c.busyTimer >= 0) << '}';
   }
   s << R"(],"cells":[)";
@@ -121,13 +148,32 @@ void ProbeTick()
   }
   s << R"(],"mirrors":[)";
   bool first = true;
+  std::ostringstream monsters, doors;
   for (int y=0; y<d.height; ++y)
     for (int x=0; x<d.width; ++x)
     {
-      if ((d.LevelCellFlags[x][y] >> 5) != roomSTONE || !(d.LevelCellFlags[x][y] & 16)) continue;
+      if (!(d.LevelCellFlags[x][y] & 16)) continue;
       for (RN obj=FindFirstObject(x,y); obj!=RNeof; obj=GetDBRecordLink(obj))
       {
-        if (obj.dbType() != dbACTUATOR) continue;
+        if (obj.dbType() == dbMONSTER)
+        {
+          DB4 *group = GetRecordAddressDB4(obj);
+          if (monsters.tellp() > 0) monsters << ',';
+          monsters << R"({"id":)" << obj.idx() << R"(,"type":)" << (int)group->monsterType()
+                   << R"(,"x":)" << x << R"(,"y":)" << y << R"(,"hp":[)";
+          for (int i=0; i<=group->numMonM1() && i<4; ++i)
+          {
+            if (i) monsters << ',';
+            monsters << group->hitPoints6[i];
+          }
+          monsters << "]}";
+        }
+        if (obj.dbType() == dbDOOR && GetRecordAddressDB0(obj)->doorSwitch())
+        {
+          if (doors.tellp() > 0) doors << ',';
+          doors << '[' << x << ',' << y << ']';
+        }
+        if (obj.dbType() != dbACTUATOR || (d.LevelCellFlags[x][y] >> 5) != roomSTONE) continue;
         DB3 *a = GetRecordAddressDB3(obj);
         if (!a || a->actuatorType() != 127 || (a->State() & PORTRAIT_HidePortrait)) continue;
         if (!first) s << ',';
@@ -135,7 +181,7 @@ void ProbeTick()
         s << '[' << x << ',' << y << ',' << (int)obj.pos() << ',' << (a->value() & 511) << ']';
       }
     }
-  s << "]}";
+  s << R"(],"monsters":[)" << monsters.str() << R"(],"buttons":[)" << doors.str() << "]}";
   ProbeSend(destination(), s.str());
 }
 #endif
