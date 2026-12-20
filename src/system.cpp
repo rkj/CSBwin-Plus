@@ -13,6 +13,7 @@
 #include "CSB.h"
 #include "Data.h"
 #include "PlaybackControl.h"
+#include "Probe.h"
 #include "ReplaySnapshotParts.h"
 #include "ExportHtml.h"
 
@@ -648,6 +649,7 @@ void checkVBL(void)
       {
         d.CurMouseX = d.NewMouseX;
         d.CurMouseY = d.NewMouseY;
+        ProbePointer(pointX, pointY);
       };
       if (d.Word23134 != 0)
       {

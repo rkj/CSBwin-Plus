@@ -8,6 +8,7 @@
 #include "Dispatch.h"
 #include "CSB.h"
 #include "Data.h"
+#include "Probe.h"
 
 
 
@@ -65,6 +66,7 @@ RESTARTABLE _WaitForMenuSelect(
 
   d.PrimaryButtonList = pButnA0; // Pointer to button list
   d.Word11764 = 99;
+  ProbeMenu(numButton);
   do
   {
     do

@@ -29,6 +29,7 @@ int main(void)
   TestHeroStatsProfile();
   TestShotMissiles();
   TestPlaybackControl();
+  TestProbe();
   TestGameRules();
   TestContinueLog();
   TestHeroStats();

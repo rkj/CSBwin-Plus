@@ -73,7 +73,7 @@ ifdef SILENT
 	MD:=@$(MD)
 endif
 
-OBJS=	DSA.o       data.o         Code11f52.o  Graphics.o  Magic.o          \
+OBJS=   Probe.o DSA.o       data.o         Code11f52.o  Graphics.o  Magic.o          \
         CSBCode.o   Timer.o        Character.o  system.o    SmartDiscard.o   \
         SmartDiscardLegacy.o \
         VBL.o       Mouse.o        Recording.o  LinCSBUI.o  CSBlinux.o       \
@@ -104,6 +104,7 @@ SHOT_MISSILES_TESTS += automap_tests/PlaybackControlTest.o
 # The rules where the port and CSBwin 17.6 differ, and which are in force. Engine-free too.
 SHOT_MISSILES_TESTED += GameRules.o
 SHOT_MISSILES_TESTS += automap_tests/GameRulesTest.o
+SHOT_MISSILES_TESTS += automap_tests/ProbeTest.o
 
 # File > Continue recording: a recording made ready to be replayed to its end. Engine-free.
 SHOT_MISSILES_TESTED += ContinueLog.o

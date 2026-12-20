@@ -39,6 +39,7 @@ void TestAutoMapCompletion(void);
 void TestHeroStatsProfile(void);
 void TestShotMissiles(void);
 void TestPlaybackControl(void);
+void TestProbe(void);
 void TestGameRules(void);
 void TestContinueLog(void);
 void TestHeroStats(void);

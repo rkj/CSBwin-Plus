@@ -19,6 +19,7 @@ ui32 time(void *);
 #include "PlaybackControl.h"
 #include "ReplaySnapshot.h"
 #include "ReplaySnapshotParts.h"
+#include "Probe.h"
 #include <string>
 
 
@@ -774,6 +775,7 @@ tag000730:
       die(60, "Watchdog Timer failure"); //die (error number)
     };
     d.clockTick=0;
+    ProbeTick();
 tag0007b4:
     DEBUGMAIN("tag0007b4")
     goto tag0007c8;
@@ -9780,6 +9782,7 @@ RESTARTABLE _TAG01f746(void)
     UI_BeginRecordOK(true);
     DiscardAllInput();
     d.gameState = GAMESTATE_AtPrisonDoor;
+    ProbeEntrance();
     if (skipToResumeGame) {
 	skipToResumeGame = false;
 	d.gameState = GAMESTATE_ResumeSavedGame;

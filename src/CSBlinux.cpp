@@ -28,6 +28,7 @@
 #include "ReplaySnapshot.h"
 #include "AutoMapTickRate.h"
 #include "GameRules.h"
+#include "Probe.h"
 #include "ContinueLog.h"
 
 #include "Dispatch.h"
@@ -2126,6 +2127,7 @@ void RecordingRules_ConfirmAtStart(void)
     if (differences.empty()) msg += _("Turn the map testing aids off until CSB starts again?");
     else if (mapDebug) msg += _("Switch to the CSBwin 17.6 rules (Nostalgia Mode)\nand turn the map testing aids off until CSB starts again?");
     else msg += _("Switch to the CSBwin 17.6 rules (Nostalgia Mode)?");
+    ProbeRecordingPrompt();
     if (UI_MessageBox(msg.c_str(), _("Recording"), MESSAGE_YESNO) == MESSAGE_IDYES) {
 	if (!differences.empty()) {
 	    nostalgia_mode = true;
