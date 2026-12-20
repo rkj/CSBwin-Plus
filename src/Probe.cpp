@@ -149,6 +149,21 @@ void ProbeTick()
     << R"(,"cursor":)" << (d.EmptyHanded ? -1 : (int)GetBasicObjectType(d.objectInHand))
     << R"(,"gold_key_type":)" << (int)objNI_GoldKey
     << R"(,"cursor_fuel":)" << (d.EmptyHanded ? 0 : torchFuel(d.objectInHand))
+    << R"(,"full_light":)" << d.PaletteBrightness[0]
+    << R"(,"torch_light":[)";
+  for (int i=0; i<16; ++i) s << (i ? "," : "") << d.Word1074[i];
+  s << R"(],"light_fades":[)";
+  bool firstFade = true;
+  for (int i=0; i<gameTimers.QueuedTimerCount(); ++i)
+  {
+    TIMER *t = gameTimers.QueuedTimer(i);
+    if (t->Function() != TT_LIGHT || t->timerWord6() >= 0) continue;
+    if (!firstFade) s << ',';
+    firstFade = false;
+    s << '[' << (int)t->Time() - (int)d.Time << ',' << -t->timerWord6() << ']';
+  }
+  s << ']'
+    << R"(,"xp_multiplier":)" << (int)d.pCurLevelDesc->experienceMultiplier()
     << R"(,"move_delay":)" << d.partyMoveDisableTimer
     << R"(,"speed":)" << (int)gameSpeed << R"(,"sleeping":)" << (int)d.PartySleeping
     << R"(,"lost":)" << (int)d.GameIsLost << R"(,"candidate":)" << (int)d.PotentialCharacterOrdinal
@@ -188,6 +203,9 @@ void ProbeTick()
     s << R"(","hp":)" << c.HP() << R"(,"max_hp":)" << c.MaxHP()
       << R"(,"max_stamina":)" << c.MaxStamina()
       << R"(,"stamina":)" << c.Stamina() << R"(,"mana":)" << c.Mana()
+      << R"(,"max_mana":)" << c.MaxMana()
+      << R"(,"xp":[)" << c.skills92[0].experience << ',' << c.skills92[1].experience
+      << ',' << c.skills92[2].experience << ',' << c.skills92[3].experience << ']'
       << R"(,"load":)" << c.load << R"(,"food":)" << c.food << R"(,"water":)" << c.water
       << R"(,"offhand":)" << (c.Possession(0) == RNnul ? -1 : (int)GetBasicObjectType(c.Possession(0)))
       << R"(,"offhand_target":[)" << d.IconDisplay[2*i].pixelX + 8 << ',' << d.IconDisplay[2*i].pixelY + 8 << ']'
