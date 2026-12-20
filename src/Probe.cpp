@@ -85,6 +85,36 @@ static int torchFuel(RN item)
   return weapon->weaponType() == weapon_Torch ? weapon->charges() : 0;
 }
 
+// Mouse.cpp TouchWall only considers types 11, 16 and 17 when they are
+// the last actuator on their side. Type 16 exchanges the item in hand.
+static bool goldKeyhole(RN obj, DB3 *a, int x, int y)
+{
+  if (a->value() != objNI_GoldKey) return false;
+  int type = a->actuatorType();
+  if (type != 16 && a->normallyClosed()) return false;
+  if (type == 3 || type == 4) return true;
+  if (type != 11 && type != 16 && type != 17) return false;
+  for (RN next=GetDBRecordLink(obj); next!=RNeof && next.dbType()<dbMONSTER; next=GetDBRecordLink(next))
+    if (next.dbType() == dbACTUATOR && next.pos() == obj.pos()) return false;
+  return type != 16 || FindFirstDrawableObject(x,y) != RNnul;
+}
+
+// Match HandleClickInViewport and TAG01a148. An earlier rectangle wins
+// overlaps and a grounded monster can cover the far pickup position.
+static bool goldKeyTarget(int i)
+{
+  const BUTTON_DEF &b = d.ViewportObjectButtons[i];
+  if (!d.EmptyHanded || d.HandChar < 0 || b.x1 == 0xff) return false;
+  RN item = d.rn10574[i];
+  if (item == RNnul || item == RNeof || GetBasicObjectType(item) != objNI_GoldKey) return false;
+  for (int j=0; j<i; ++j)
+    if (TestInRectangle((ui8 *)&d.ViewportObjectButtons[j], (b.x1+b.x2)/2, (b.y1+b.y2)/2)) return false;
+  if (i < 2) return true;
+  RN group = FindFirstMonster(d.partyX+d.DeltaX[d.partyFacing], d.partyY+d.DeltaY[d.partyFacing]);
+  return group == RNeof || group.Levitating()
+      || !OrdinalOfMonsterAtPosition(GetRecordAddressDB4(group), (d.partyFacing+i)&3);
+}
+
 // TT_LIGHT also drives Darkness. Only negative steps remove a positive
 // light effect. Its remaining steps count down every four ticks after expiry.
 static int lightTicks()
@@ -117,6 +147,7 @@ void ProbeTick()
     << R"(,"lo_ful_cost":[)" << (int)d.Byte19010[0] << ','
     << (((int)d.Byte19010[9] * d.Byte19016[0]) >> 3) << ']'
     << R"(,"cursor":)" << (d.EmptyHanded ? -1 : (int)GetBasicObjectType(d.objectInHand))
+    << R"(,"gold_key_type":)" << (int)objNI_GoldKey
     << R"(,"cursor_fuel":)" << (d.EmptyHanded ? 0 : torchFuel(d.objectInHand))
     << R"(,"move_delay":)" << d.partyMoveDisableTimer
     << R"(,"speed":)" << (int)gameSpeed << R"(,"sleeping":)" << (int)d.PartySleeping
@@ -187,12 +218,14 @@ void ProbeTick()
   }
   s << R"(],"mirrors":[)";
   bool first = true;
-  std::ostringstream monsters, doors, torches;
+  std::ostringstream monsters, doors, torches, keys, keyholes;
   for (int y=0; y<d.height; ++y)
     for (int x=0; x<d.width; ++x)
     {
       if (!(d.LevelCellFlags[x][y] & 16)) continue;
       unsigned holders = 0;
+      unsigned locks = 0;
+      bool wall = (d.LevelCellFlags[x][y] >> 5) == roomSTONE;
       for (RN obj=FindFirstObject(x,y); obj!=RNeof; obj=GetDBRecordLink(obj))
       {
         // Actuators precede items. A torch in a portrait belongs to the
@@ -222,16 +255,41 @@ void ProbeTick()
           if (doors.tellp() > 0) doors << ',';
           doors << '[' << x << ',' << y << ']';
         }
-        if (obj.dbType() != dbACTUATOR || (d.LevelCellFlags[x][y] >> 5) != roomSTONE) continue;
+        if (!wall && obj.dbType() == dbMISC)
+        {
+          int type = GetBasicObjectType(obj);
+          if (type >= objNI_FirstKey && type <= objNI_LastKey)
+          {
+            if (keys.tellp() > 0) keys << ',';
+            keys << '[' << x << ',' << y << ',' << type << ']';
+          }
+        }
+        if (!wall || obj.dbType() != dbACTUATOR) continue;
         DB3 *a = GetRecordAddressDB3(obj);
-        if (!a || a->actuatorType() != 127 || (a->State() & PORTRAIT_HidePortrait)) continue;
+        if (!a) continue;
+        if (!(locks & (1u << obj.pos())) && goldKeyhole(obj,a,x,y))
+        {
+          locks |= 1u << obj.pos();
+          if (keyholes.tellp() > 0) keyholes << ',';
+          keyholes << '[' << x << ',' << y << ',' << (int)obj.pos() << ',' << a->value() << ']';
+        }
+        if (a->actuatorType() != 127 || (a->State() & PORTRAIT_HidePortrait)) continue;
         if (!first) s << ',';
         first = false;
         s << '[' << x << ',' << y << ',' << (int)obj.pos() << ',' << (a->value() & 511) << ']';
       }
     }
   s << R"(],"monsters":[)" << monsters.str() << R"(],"buttons":[)" << doors.str()
-    << R"(],"torches":[)" << torches.str() << R"(],"pickup":[)";
+    << R"(],"torches":[)" << torches.str() << R"(],"keys":[)" << keys.str()
+    << R"(],"keyholes":[)" << keyholes.str() << R"(],"key_pickup":[)";
+  for (int i=0; i<5; ++i)
+  {
+    if (i) s << ',';
+    const BUTTON_DEF &slot = d.ViewportObjectButtons[i];
+    if (!goldKeyTarget(i)) s << "null";
+    else s << '[' << (slot.x1+slot.x2)/2 << ',' << 33+(slot.y1+slot.y2)/2 << ']';
+  }
+  s << R"(],"pickup":[)";
   for (int i=0; i<5; ++i)
   {
     if (i) s << ',';
