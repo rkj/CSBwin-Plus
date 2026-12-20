@@ -365,7 +365,7 @@ void ProbeTick()
   s << R"(],"mirrors":[)";
   bool first = true;
   std::ostringstream monsters, doors, torches, keys, keyholes;
-  std::ostringstream items, switches;
+  std::ostringstream items, switches, materialized;
   for (int y=0; y<d.height; ++y)
     for (int x=0; x<d.width; ++x)
     {
@@ -396,6 +396,19 @@ void ProbeTick()
             monsters << group->hitPoints6[i];
           }
           monsters << "]}";
+          // Timer.cpp applies Dispell damage to each attacking Zytaz
+          // individually. Keep the group id and zero-based member paired.
+          if (group->monsterType() == mon_Zytaz && d.LoadedLevel == d.partyLevel &&
+              group->groupIndex() < d.MaxITEM16)
+          {
+            ITEM16 &active = d.Item16[group->groupIndex()];
+            for (int i=0; i<=group->numMonM1() && i<4; ++i)
+              if (active.singleMonsterStatus[i].TestAttacking())
+              {
+                if (materialized.tellp() > 0) materialized << ',';
+                materialized << '[' << obj.idx() << ',' << i << ']';
+              }
+          }
         }
         if (obj.dbType() == dbDOOR && GetRecordAddressDB0(obj)->doorSwitch())
         {
@@ -437,7 +450,8 @@ void ProbeTick()
         s << '[' << x << ',' << y << ',' << (int)obj.pos() << ',' << (a->value() & 511) << ']';
       }
     }
-  s << R"(],"monsters":[)" << monsters.str() << R"(],"buttons":[)" << doors.str()
+  s << R"(],"monsters":[)" << monsters.str()
+    << R"(],"materialized":[)" << materialized.str() << R"(],"buttons":[)" << doors.str()
     << R"(],"torches":[)" << torches.str() << R"(],"keys":[)" << keys.str()
     << R"(],"keyholes":[)" << keyholes.str() << R"(],"key_pickup":[)";
   for (int i=0; i<5; ++i)
