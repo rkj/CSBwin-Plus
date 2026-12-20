@@ -78,6 +78,28 @@ void ProbeEntrance()
   ProbeSend(destination(), s.str());
 }
 
+static int torchFuel(RN item)
+{
+  if (item == RNnul || item == RNeof || item.dbType() != dbWEAPON) return 0;
+  DB5 *weapon = GetRecordAddressDB5(item);
+  return weapon->weaponType() == weapon_Torch ? weapon->charges() : 0;
+}
+
+// TT_LIGHT also drives Darkness. Only negative steps remove a positive
+// light effect. Its remaining steps count down every four ticks after expiry.
+static int lightTicks()
+{
+  int remaining = 0;
+  for (int i=0; i<gameTimers.QueuedTimerCount(); ++i)
+  {
+    TIMER *timer = gameTimers.QueuedTimer(i);
+    if (timer->Function() != TT_LIGHT || timer->timerWord6() >= 0) continue;
+    int ticks = (int)timer->Time() - (int)d.Time + 4 * (-timer->timerWord6() - 1);
+    if (ticks > remaining) remaining = ticks;
+  }
+  return remaining;
+}
+
 // After the viewport, timers and movement delay have been updated. All
 // coordinates are level-local. Click targets use the 320 x 200 game space.
 void ProbeTick()
@@ -88,6 +110,14 @@ void ProbeTick()
   s << R"({"event":"tick","tick":)" << d.Time
     << R"(,"x":)" << d.partyX << R"(,"y":)" << d.partyY
     << R"(,"facing":)" << d.partyFacing << R"(,"level":)" << d.partyLevel
+    << R"(,"palette":)" << d.CurrentPalette
+    << R"(,"ambient":)" << (d.pCurLevelDesc->experienceMultiplier() == 0)
+    << R"(,"brightness":)" << d.Brightness
+    << R"(,"light_ticks":)" << lightTicks()
+    << R"(,"lo_ful_cost":[)" << (int)d.Byte19010[0] << ','
+    << (((int)d.Byte19010[9] * d.Byte19016[0]) >> 3) << ']'
+    << R"(,"cursor":)" << (d.EmptyHanded ? -1 : (int)GetBasicObjectType(d.objectInHand))
+    << R"(,"cursor_fuel":)" << (d.EmptyHanded ? 0 : torchFuel(d.objectInHand))
     << R"(,"move_delay":)" << d.partyMoveDisableTimer
     << R"(,"speed":)" << (int)gameSpeed << R"(,"sleeping":)" << (int)d.PartySleeping
     << R"(,"lost":)" << (int)d.GameIsLost << R"(,"candidate":)" << (int)d.PotentialCharacterOrdinal
@@ -127,7 +157,16 @@ void ProbeTick()
     s << R"(","hp":)" << c.HP() << R"(,"max_hp":)" << c.MaxHP()
       << R"(,"stamina":)" << c.Stamina() << R"(,"mana":)" << c.Mana()
       << R"(,"load":)" << c.load << R"(,"food":)" << c.food << R"(,"water":)" << c.water
-      << R"(,"weapon":)" << (c.Possession(1) == RNnul ? -1 : (int)GetBasicObjectType(c.Possession(1)))
+      << R"(,"offhand":)" << (c.Possession(0) == RNnul ? -1 : (int)GetBasicObjectType(c.Possession(0)))
+      << R"(,"offhand_target":[)" << d.IconDisplay[2*i].pixelX + 8 << ',' << d.IconDisplay[2*i].pixelY + 8 << ']'
+      << R"(,"fuel":[)" << torchFuel(c.Possession(0)) << ',' << torchFuel(c.Possession(1)) << ']'
+      << R"(,"runes":[)";
+    for (int j=0; j<4 && c.incantation[j]; ++j)
+    {
+      if (j) s << ',';
+      s << c.incantation[j] - 95 - j*6;
+    }
+    s << ']' << R"(,"weapon":)" << (c.Possession(1) == RNnul ? -1 : (int)GetBasicObjectType(c.Possession(1)))
       << R"(,"position":)" << (int)c.charPosition
       << R"(,"disabled":)" << ((c.charFlags & CHARFLAG_attackDisable) != 0)
       << R"(,"busy":)" << (c.busyTimer >= 0) << '}';
@@ -148,13 +187,23 @@ void ProbeTick()
   }
   s << R"(],"mirrors":[)";
   bool first = true;
-  std::ostringstream monsters, doors;
+  std::ostringstream monsters, doors, torches;
   for (int y=0; y<d.height; ++y)
     for (int x=0; x<d.width; ++x)
     {
       if (!(d.LevelCellFlags[x][y] & 16)) continue;
+      unsigned holders = 0;
       for (RN obj=FindFirstObject(x,y); obj!=RNeof; obj=GetDBRecordLink(obj))
       {
+        // Actuators precede items. A torch in a portrait belongs to the
+        // champion and cannot be picked up like one in a wall holder.
+        if (obj.dbType() == dbACTUATOR && GetRecordAddressDB3(obj)->actuatorType() == 13)
+          holders |= 1u << obj.pos();
+        if ((holders & (1u << obj.pos())) && torchFuel(obj))
+        {
+          if (torches.tellp() > 0) torches << ',';
+          torches << '[' << x << ',' << y << ',' << (int)obj.pos() << ',' << torchFuel(obj) << ']';
+        }
         if (obj.dbType() == dbMONSTER)
         {
           DB4 *group = GetRecordAddressDB4(obj);
@@ -181,7 +230,16 @@ void ProbeTick()
         s << '[' << x << ',' << y << ',' << (int)obj.pos() << ',' << (a->value() & 511) << ']';
       }
     }
-  s << R"(],"monsters":[)" << monsters.str() << R"(],"buttons":[)" << doors.str() << "]}";
+  s << R"(],"monsters":[)" << monsters.str() << R"(],"buttons":[)" << doors.str()
+    << R"(],"torches":[)" << torches.str() << R"(],"pickup":[)";
+  for (int i=0; i<5; ++i)
+  {
+    if (i) s << ',';
+    const BUTTON_DEF &slot = d.ViewportObjectButtons[i];
+    if (slot.x1 == 0xff || !torchFuel(d.rn10574[i])) s << "null";
+    else s << '[' << (slot.x1+slot.x2)/2 << ',' << 33+(slot.y1+slot.y2)/2 << ']';
+  }
+  s << "]}";
   ProbeSend(destination(), s.str());
 }
 #endif
