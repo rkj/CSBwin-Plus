@@ -186,6 +186,7 @@ void ProbeTick()
       s << (char)(ch >= 32 && ch < 127 ? ch : '?');
     }
     s << R"(","hp":)" << c.HP() << R"(,"max_hp":)" << c.MaxHP()
+      << R"(,"max_stamina":)" << c.MaxStamina()
       << R"(,"stamina":)" << c.Stamina() << R"(,"mana":)" << c.Mana()
       << R"(,"load":)" << c.load << R"(,"food":)" << c.food << R"(,"water":)" << c.water
       << R"(,"offhand":)" << (c.Possession(0) == RNnul ? -1 : (int)GetBasicObjectType(c.Possession(0)))
@@ -197,12 +198,43 @@ void ProbeTick()
       if (j) s << ',';
       s << c.incantation[j] - 95 - j*6;
     }
+    s << R"(],"pack":[)";
+    for (int j=13; j<30; ++j)
+    {
+      if (j != 13) s << ',';
+      RN item = c.Possession(j);
+      s << (item == RNnul ? -1 : (int)GetBasicObjectType(item));
+    }
     s << ']' << R"(,"weapon":)" << (c.Possession(1) == RNnul ? -1 : (int)GetBasicObjectType(c.Possession(1)))
       << R"(,"position":)" << (int)c.charPosition
       << R"(,"disabled":)" << ((c.charFlags & CHARFLAG_attackDisable) != 0)
       << R"(,"busy":)" << (c.busyTimer >= 0) << '}';
   }
-  s << R"(],"cells":[)";
+  // Inventory, backpack, sleep and wake buttons from the active UI lists.
+  s << R"(],"controls":[)";
+  bool comma = false;
+  for (const btn *list : {d.PrimaryButtonList, d.SecondaryButtonList})
+    for (const btn *p=list; p && p->word0; ++p)
+    {
+      int id = p->word0;
+      if ((id < 7 || id > 11) && (id < 41 || id > 57)
+          && id != 83 && id != 145 && id != 146) continue;
+      if (comma) s << ',';
+      comma = true;
+      s << '[' << id << ',' << p->button << ',';
+      center(s, *p);
+      s << ']';
+    }
+  s << R"(],"alcove":)";
+  if (d.PartySleeping || d.SelectedCharacterOrdinal || !d.FacingAlcove || !pickupTarget(4))
+    s << "null";
+  else
+  {
+    const BUTTON_DEF &slot = d.ViewportObjectButtons[4];
+    s << '[' << (int)GetBasicObjectType(d.rn10574[4]) << ',' << (slot.x1+slot.x2)/2
+      << ',' << 33+(slot.y1+slot.y2)/2 << ']';
+  }
+  s << R"(,"cells":[)";
   // Row-major cell flags. Re-read every tick so doors, pits and changes
   // of level are represented even when the consumer dropped a datagram.
   for (int y=0; y<d.height; ++y)
