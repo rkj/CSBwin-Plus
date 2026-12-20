@@ -101,12 +101,12 @@ static bool goldKeyhole(RN obj, DB3 *a, int x, int y)
 
 // Match HandleClickInViewport and TAG01a148. An earlier rectangle wins
 // overlaps and a grounded monster can cover the far pickup position.
-static bool goldKeyTarget(int i)
+static bool pickupTarget(int i)
 {
   const BUTTON_DEF &b = d.ViewportObjectButtons[i];
   if (!d.EmptyHanded || d.HandChar < 0 || b.x1 == 0xff) return false;
   RN item = d.rn10574[i];
-  if (item == RNnul || item == RNeof || GetBasicObjectType(item) != objNI_GoldKey) return false;
+  if (item == RNnul || item == RNeof) return false;
   for (int j=0; j<i; ++j)
     if (TestInRectangle((ui8 *)&d.ViewportObjectButtons[j], (b.x1+b.x2)/2, (b.y1+b.y2)/2)) return false;
   if (i < 2) return true;
@@ -219,6 +219,7 @@ void ProbeTick()
   s << R"(],"mirrors":[)";
   bool first = true;
   std::ostringstream monsters, doors, torches, keys, keyholes;
+  std::ostringstream items, switches;
   for (int y=0; y<d.height; ++y)
     for (int x=0; x<d.width; ++x)
     {
@@ -255,6 +256,11 @@ void ProbeTick()
           if (doors.tellp() > 0) doors << ',';
           doors << '[' << x << ',' << y << ']';
         }
+        if (!wall && obj.dbType() >= dbWEAPON && obj.dbType() <= dbMISC)
+        {
+          if (items.tellp() > 0) items << ',';
+          items << '[' << x << ',' << y << ',' << (int)obj.pos() << ',' << (int)GetBasicObjectType(obj) << ']';
+        }
         if (!wall && obj.dbType() == dbMISC)
         {
           int type = GetBasicObjectType(obj);
@@ -267,6 +273,12 @@ void ProbeTick()
         if (!wall || obj.dbType() != dbACTUATOR) continue;
         DB3 *a = GetRecordAddressDB3(obj);
         if (!a) continue;
+        if (!a->localActionOnly() && a->actuatorType() && a->actuatorType() != 127)
+        {
+          if (switches.tellp() > 0) switches << ',';
+          switches << '[' << x << ',' << y << ',' << (int)obj.pos() << ',' << a->actuatorType()
+                   << ',' << a->value() << ',' << a->targetX() << ',' << a->targetY() << ']';
+        }
         if (!(locks & (1u << obj.pos())) && goldKeyhole(obj,a,x,y))
         {
           locks |= 1u << obj.pos();
@@ -286,8 +298,25 @@ void ProbeTick()
   {
     if (i) s << ',';
     const BUTTON_DEF &slot = d.ViewportObjectButtons[i];
-    if (!goldKeyTarget(i)) s << "null";
+    if (!pickupTarget(i) || GetBasicObjectType(d.rn10574[i]) != objNI_GoldKey) s << "null";
     else s << '[' << (slot.x1+slot.x2)/2 << ',' << 33+(slot.y1+slot.y2)/2 << ']';
+  }
+  s << R"(],"items":[)" << items.str() << R"(],"switches":[)" << switches.str()
+    << R"(],"floor_targets":[)";
+  for (int i=0; i<4; ++i)
+  {
+    if (i) s << ',';
+    const BUTTON_DEF &slot = d.ViewportObjectButtons[i];
+    if (!pickupTarget(i)) s << "null";
+    else s << '[' << (int)d.rn10574[i].pos() << ',' << (int)GetBasicObjectType(d.rn10574[i])
+           << ',' << (slot.x1+slot.x2)/2 << ',' << 33+(slot.y1+slot.y2)/2 << ']';
+  }
+  s << R"(],"drop_targets":[)";
+  for (int i=0; i<4; ++i)
+  {
+    if (i) s << ',';
+    const ui8 *area = d.DropAreas + 4*i;
+    s << '[' << (area[0]+area[1])/2 << ',' << (area[2]+area[3])/2 << ']';
   }
   s << R"(],"pickup":[)";
   for (int i=0; i<5; ++i)
