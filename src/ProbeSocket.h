@@ -1,8 +1,10 @@
 #ifndef CSB_PROBE_SOCKET_H
 #define CSB_PROBE_SOCKET_H
 #ifdef __linux__
+#include <cerrno>
 #include <climits>
 #include <cstdlib>
+#include <poll.h>
 #include <string>
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -24,10 +26,19 @@ inline int ProbeSocket(const char *value)
   return (int)fd;
 }
 
-inline bool ProbeSend(int fd, const std::string &message)
+inline bool ProbeSend(int fd, const std::string &message, bool exportTick = false)
 {
-  return send(fd, message.data(), message.size(), MSG_DONTWAIT | MSG_NOSIGNAL)
-           == (ssize_t)message.size();
+  const int flags = MSG_DONTWAIT | MSG_NOSIGNAL;
+  ssize_t n = send(fd, message.data(), message.size(), flags);
+  // Accelerated HTML exports may outrun the local reader. Allow one
+  // bounded retry for a whole datagram, never for live play.
+  if (exportTick && n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
+  {
+    pollfd out = {fd, POLLOUT, 0};
+    if (poll(&out, 1, 100) > 0 && (out.revents & POLLOUT))
+      n = send(fd, message.data(), message.size(), flags);
+  }
+  return n == (ssize_t)message.size();
 }
 #endif
 #endif

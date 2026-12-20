@@ -1,8 +1,12 @@
 #include "Probe.h"
 #ifdef __linux__
 #include "ProbeSocket.h"
+#include <algorithm>
+#include <array>
 #include <sstream>
+#include <vector>
 #include "stdafx.h"
+#include "ExportHtml.h"
 #include "GameRules.h"
 #include "UI.h"
 #include "Dispatch.h"
@@ -130,6 +134,33 @@ static int lightTicks()
   return remaining;
 }
 
+// Keep the queue read-only. A group can have several independent timers,
+// including reactions to a hit or collision. SetMonsterTimerB stores the
+// later A/B update as a delta from the queued one. Neither guarantees a hit.
+static void monsterTimers(std::ostream &s)
+{
+  std::vector<std::array<int, 5>> timers;
+  for (int i=0; i<gameTimers.QueuedTimerCount(); ++i)
+  {
+    TIMER *t = gameTimers.QueuedTimer(i);
+    int fn = t->Function();
+    if (t->Level() != d.partyLevel || fn < TT_FIRST_MONSTER_AI || fn > TT_LAST_MONSTER_AI)
+      continue;
+    timers.push_back({{t->timerUByte6(), t->timerUByte7(), fn, (int)t->Time() - (int)d.Time,
+                       fn >= TT_MONSTER_Agroup ? t->timerUByte8() : 0}});
+  }
+  // Compare replay observations independently of the heap layout.
+  std::sort(timers.begin(), timers.end());
+  s << R"(,"monster_timers":[)";
+  for (size_t i=0; i<timers.size(); ++i)
+  {
+    const auto &t = timers[i];
+    if (i) s << ',';
+    s << '[' << t[0] << ',' << t[1] << ',' << t[2] << ',' << t[3] << ',' << t[4] << ']';
+  }
+  s << ']';
+}
+
 // After the viewport, timers and movement delay have been updated. All
 // coordinates are level-local. Click targets use the 320 x 200 game space.
 void ProbeTick()
@@ -162,8 +193,9 @@ void ProbeTick()
     firstFade = false;
     s << '[' << (int)t->Time() - (int)d.Time << ',' << -t->timerWord6() << ']';
   }
-  s << ']'
-    << R"(,"xp_multiplier":)" << (int)d.pCurLevelDesc->experienceMultiplier()
+  s << ']';
+  monsterTimers(s);
+  s << R"(,"xp_multiplier":)" << (int)d.pCurLevelDesc->experienceMultiplier()
     << R"(,"move_delay":)" << d.partyMoveDisableTimer
     << R"(,"speed":)" << (int)gameSpeed << R"(,"sleeping":)" << (int)d.PartySleeping
     << R"(,"lost":)" << (int)d.GameIsLost << R"(,"candidate":)" << (int)d.PotentialCharacterOrdinal
@@ -377,6 +409,6 @@ void ProbeTick()
     else s << '[' << (slot.x1+slot.x2)/2 << ',' << 33+(slot.y1+slot.y2)/2 << ']';
   }
   s << "]}";
-  ProbeSend(destination(), s.str());
+  ProbeSend(destination(), s.str(), ExportHtml_IsOn());
 }
 #endif

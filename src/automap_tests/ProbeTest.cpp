@@ -25,6 +25,11 @@ void TestProbe()
   int n = 0;
   while (n < 10000 && ProbeSend(fd[0], full)) ++n;
   CHECK(n > 0 && n < 10000);
+  CHECK(!ProbeSend(fd[0], full, true));
+  for (int i=0; i<n; ++i)
+    CHECK(recv(fd[1], buf, sizeof buf, MSG_DONTWAIT | MSG_TRUNC) == (ssize_t)full.size());
+  CHECK(ProbeSend(fd[0], "export tick", true));
+  CHECK(recv(fd[1], buf, sizeof buf, MSG_DONTWAIT) == 11);
   close(fd[1]);
   CHECK(!ProbeSend(fd[0], "closed"));
   close(fd[0]);
