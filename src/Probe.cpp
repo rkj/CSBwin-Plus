@@ -219,7 +219,48 @@ void ProbeTick()
       if (i) s << ',';
       s << (int)d.PossibleAttackTypes[i];
     }
-  s << R"(],"deaths":[)" << deaths << R"(],"party":[)";
+  s << ']';
+  // With the action panel open, report the acting champion's inputs to
+  // physical damage. DetermineMastery includes temporary and item bonuses.
+  const int actor = d.AttackingCharacterOrdinal - 1;
+  if (actor >= 0 && actor < d.NumCharacter)
+  {
+    CHARDESC &c = d.hero[actor];
+    RN hand = c.Possession(1);
+    int weapon = hand == RNnul ? -1 : -2; // bare hand or a non-weapon
+    if (hand != RNnul && hand.dbType() == dbWEAPON)
+      weapon = (int)GetRecordAddressDB5(hand)->weaponType();
+    // DetermineAttackOrdinal would consume RNG for a secondary direction.
+    // For an adjacent square the primary direction is always back at us.
+    int x = d.partyX + d.DeltaX[c.facing], y = d.partyY + d.DeltaY[c.facing];
+    int target = -1, ordinal = 0;
+    if (x >= 0 && y >= 0 && x < d.width && y < d.height)
+    {
+      RN group = FindFirstMonster(x, y);
+      if (group != RNeof)
+      {
+        target = group.idx();
+        int from = (c.facing + 2) & 3;
+        int row = 2*from + (((c.charPosition + !(from & 1))/2) & 1);
+        for (int k=0; k<4 && !ordinal; ++k)
+          ordinal = OrdinalOfMonsterAtPosition(GetRecordAddressDB4(group), d.Byte586[row][k]);
+      }
+    }
+    s << R"(,"melee":{"weapon_type":)" << weapon
+      << R"(,"target":)" << target << R"(,"ordinal":)" << ordinal
+      << R"(,"strength":)" << (int)c.Attributes[Strength].Current()
+      << R"(,"dexterity":)" << (int)c.Attributes[Dexterity].Current()
+      << R"(,"luck":)" << (int)c.Attributes[Luck].Current()
+      << R"(,"luck_min":)" << (int)c.Attributes[Luck].Minimum()
+      << R"(,"luck_max":)" << (int)c.Attributes[Luck].Maximum()
+      << R"(,"wounds":)" << c.ouches
+      << R"(,"elven_boots":)" << (c.Possession(5).NameIndex() == objNI_ElvenBoots)
+      << R"(,"mastery":[)";
+    for (int skill=0; skill<20; ++skill)
+      s << (skill ? "," : "") << DetermineMastery(actor, skill);
+    s << "]}";
+  }
+  s << R"(,"deaths":[)" << deaths << R"(],"party":[)";
   deaths.clear();
   for (int i=0; i<d.NumCharacter; ++i)
   {
