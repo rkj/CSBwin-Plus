@@ -187,6 +187,8 @@ void ProbeTick()
     << R"(,"lo_ful_cost":[)" << (int)d.Byte19010[0] << ','
     << (((int)d.Byte19010[9] * d.Byte19016[0]) >> 3) << ']'
     << R"(,"cursor":)" << (d.EmptyHanded ? -1 : (int)GetBasicObjectType(d.objectInHand))
+    << R"(,"hand_owner":)" << (int)d.HandChar
+    << R"(,"fountain":)" << (int)d.FacingWaterFountain
     << R"(,"gold_key_type":)" << (int)objNI_GoldKey
     << R"(,"cursor_fuel":)" << (d.EmptyHanded ? 0 : torchFuel(d.objectInHand))
     << R"(,"full_light":)" << d.PaletteBrightness[0]
@@ -323,11 +325,12 @@ void ProbeTick()
   s << R"(],"controls":[)";
   bool comma = false;
   for (const btn *list : {d.PrimaryButtonList, d.SecondaryButtonList,
+                          !d.PartySleeping && !d.SelectedCharacterOrdinal ? d.Buttons18216 : nullptr,
                           chestOpen ? d.Buttons18324 : nullptr})
     for (const btn *p=list; p && p->word0; ++p)
     {
       int id = p->word0;
-      if ((id < 7 || id > 11) && id != 29 && (id < 41 || id > 57)
+      if ((id < 7 || id > 11) && (id < 16 || id > 19) && id != 29 && (id < 41 || id > 57)
           && !(chestOpen && id >= 58 && id <= 65)
           && id != 83 && id != 145 && id != 146) continue;
       if (comma) s << ',';
