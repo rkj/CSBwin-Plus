@@ -1,6 +1,7 @@
 #ifndef CSB_PROBE_SOCKET_H
 #define CSB_PROBE_SOCKET_H
 #ifdef __linux__
+#include "Probe.h"
 #include <cerrno>
 #include <climits>
 #include <cstdlib>
@@ -8,6 +9,20 @@
 #include <string>
 #include <sys/socket.h>
 #include <sys/un.h>
+
+inline std::string ProbeEndingMessage(ProbeEnd phase, int tick, bool exporting)
+{
+  const char *name = "";
+  switch (phase)
+  {
+    case ProbeEnd::Fusion:  name = "fusion"; break;
+    case ProbeEnd::Victory: name = "victory"; break;
+    case ProbeEnd::Credits: name = "credits"; break;
+    case ProbeEnd::Lost:    name = "lost"; break;
+  }
+  return std::string(R"({"event":"ending","phase":")") + name
+      + R"(","tick":)" + std::to_string(tick) + R"(,"export":)" + (exporting ? "1}" : "0}");
+}
 
 // Only a connected, inherited local datagram socket. Never open a listener,
 // accept a command, block play, or deliver part of a snapshot.

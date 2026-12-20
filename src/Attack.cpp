@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "ExportHtml.h"
+#include "Probe.h"
 #include "UI.h"
 
 #include <stdio.h>
@@ -2445,6 +2446,7 @@ RESTARTABLE _FusionSequence(void)
   END_RESTARTMAP
 //;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
   d.Word11694 = 1;
+  ProbeEnding(ProbeEnd::Fusion);
   if (d.SelectedCharacterOrdinal != 0)
   {
     ShowHideInventory(4); //Hide

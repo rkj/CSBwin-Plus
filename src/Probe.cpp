@@ -19,6 +19,15 @@ static int destination()
   return fd;
 }
 
+// The ending advances outside the normal tick loop. Keep its milestones
+// separate from snapshots and report the engine clock as it stands.
+void ProbeEnding(ProbeEnd phase)
+{
+  if (destination() < 0) return;
+  const bool exporting = ExportHtml_IsOn();
+  ProbeSend(destination(), ProbeEndingMessage(phase, d.Time, exporting), exporting);
+}
+
 // Report damage deaths with the same group id as the live roster. An
 // empty square alone cannot distinguish a kill from a monster moving.
 static std::string deaths;
@@ -301,14 +310,25 @@ void ProbeTick()
       << R"(,"disabled":)" << ((c.charFlags & CHARFLAG_attackDisable) != 0)
       << R"(,"busy":)" << (c.busyTimer >= 0) << '}';
   }
-  // Inventory, backpack, sleep and wake buttons from the active UI lists.
+  // RepackChest clears objOpenChest but leaves the panel code and slots behind.
+  const bool chestOpen = d.DisplayResurrectChestOrScroll == 4 && d.objOpenChest != RNnul;
+  s << R"(],"chest":[)";
+  if (chestOpen)
+    for (int i=0; i<8; ++i)
+    {
+      RN item = d.rnChestContents[i];
+      s << (i ? "," : "") << (item == RNnul ? -1 : (int)GetBasicObjectType(item));
+    }
+  // An open chest uses its own hit list inside the inventory panel.
   s << R"(],"controls":[)";
   bool comma = false;
-  for (const btn *list : {d.PrimaryButtonList, d.SecondaryButtonList})
+  for (const btn *list : {d.PrimaryButtonList, d.SecondaryButtonList,
+                          chestOpen ? d.Buttons18324 : nullptr})
     for (const btn *p=list; p && p->word0; ++p)
     {
       int id = p->word0;
-      if ((id < 7 || id > 11) && (id < 41 || id > 57)
+      if ((id < 7 || id > 11) && id != 29 && (id < 41 || id > 57)
+          && !(chestOpen && id >= 58 && id <= 65)
           && id != 83 && id != 145 && id != 146) continue;
       if (comma) s << ',';
       comma = true;

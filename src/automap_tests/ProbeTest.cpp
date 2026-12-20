@@ -10,6 +10,14 @@ void TestProbe()
   CHECK(ProbeSocket(NULL) == -1);
   CHECK(ProbeSocket("1") == -1);
   CHECK(ProbeSocket("3bad") == -1);
+  CHECK(ProbeEndingMessage(ProbeEnd::Fusion, 12345, false) ==
+        R"({"event":"ending","phase":"fusion","tick":12345,"export":0})");
+  CHECK(ProbeEndingMessage(ProbeEnd::Victory, 12367, true) ==
+        R"({"event":"ending","phase":"victory","tick":12367,"export":1})");
+  CHECK(ProbeEndingMessage(ProbeEnd::Credits, 12367, false) ==
+        R"({"event":"ending","phase":"credits","tick":12367,"export":0})");
+  CHECK(ProbeEndingMessage(ProbeEnd::Lost, 1337, true) ==
+        R"({"event":"ending","phase":"lost","tick":1337,"export":1})");
   int fd[2];
   if (socketpair(AF_UNIX, SOCK_STREAM, 0, fd)) { CHECK(false); return; }
   CHECK(ProbeSocket(std::to_string(fd[0]).c_str()) == -1);

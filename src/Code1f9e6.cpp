@@ -6,6 +6,7 @@
 #include "HeroStatsHooks.h"
 #include "HeroStatsWindow.h"
 #include "ExportHtml.h"
+#include "Probe.h"
 
 //#include "Objects.h"
 #include "Dispatch.h"
@@ -180,6 +181,7 @@ RESTARTABLE _ShowCredits(const i32 P1) //(void)
     if (d.Word11694)
     {
       Flood(d.LogicalScreenBase, 12, 0xfa0);
+      ProbeEnding(ProbeEnd::Victory);
       ExportHtml_OnGameEnd(); // --export-html writes its pages here and exits
       HeroStatsWindow_ShowAfterWin(); // before the first yield of this branch, so it runs once
       for (D7W=0; D7W<d.NumCharacter; D7W++)
@@ -227,6 +229,7 @@ RESTARTABLE _ShowCredits(const i32 P1) //(void)
       if (!RepeatGame) ReplayBackToNormalSpeed();
       videoMode = VM_CAST;
       FadeToPalette(_5_,&LOCAL_78); //Show Champion's Levels
+      ProbeEnding(ProbeEnd::Credits);
       for (i=0;(i<2000)&&(RepeatGame) || (!RepeatGame); i++)
       {
         wvbl(_24_)
