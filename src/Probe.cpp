@@ -42,6 +42,129 @@ void ProbeMonsterDeath(int level, int id, int type, int x, int y)
   deaths += entry.str();
 }
 
+#ifdef CSB_COMBAT_PROBE
+#include "ProbeBlow.h"
+extern ui32 numRandomCalls;
+
+// Each blow is reported in the snapshot of the tick that resolved it, the
+// same snapshot that first shows its damage. Values are copied, never
+// recomputed with a helper that draws a random number.
+static ProbeBlowRecord blow;
+static bool blowOpen = false;
+static std::string blows;
+
+static void closeBlow()
+{
+  if (!blowOpen) return;
+  if (!blows.empty()) blows += ',';
+  blows += ProbeBlowJson(blow);
+  blowOpen = false;
+}
+
+static void groupHp(int monster, int (&hp)[4])
+{
+  RN obj;
+  obj.ConstructFromInteger(monster);
+  DB4 *group = GetRecordAddressDB4(obj);
+  for (int i=0; i<4; ++i) hp[i] = i <= group->numMonM1() ? (int)group->hitPoints6[i] : -1;
+}
+
+void ProbeBlowStart(int hero, int attack, int skill, int hitChance, int damageFactor,
+                    bool vorpalOrDisrupt, int monster, int ordinal)
+{
+  if (destination() < 0) return;
+  closeBlow();
+  blow = ProbeBlowRecord();
+  blowOpen = true;
+  ProbeBlowRecord &b = blow;
+  b.tick = (int)d.Time;
+  b.hero = hero;
+  b.attack = attack;
+  b.skill = skill;
+  b.hitChance = hitChance;
+  b.damageFactor = damageFactor;
+  b.vorpalOrDisrupt = vorpalOrDisrupt;
+  b.seed = d.RandomNumber;
+  b.calls = numRandomCalls;
+  b.levelDifficulty = d.pCurLevelDesc->experienceMultiplier();
+  RN obj;
+  obj.ConstructFromInteger(monster);
+  DB4 *group = GetRecordAddressDB4(obj);
+  b.group = obj.idx();
+  b.monsterType = group->monsterType();
+  b.member = ordinal - 1;
+  groupHp(monster, b.hpBefore);
+  const MONSTERDESC &m = d.MonsterDescriptor[group->monsterType()];
+  b.monsterDexterity = m.dexterity12;
+  b.monsterDefense = m.defense08;
+  b.nonMaterial = m.nonMaterial();
+  b.invincible = m.invincible();
+  b.experienceFactor = m.word16_8_11();
+  if (GameRules_Current().vulnerableOnAttack && ordinal > 0 && group->groupIndex() < d.MaxITEM16)
+    b.attackingBonus = d.Item16[group->groupIndex()].singleMonsterStatus[ordinal-1].TestAttacking();
+  if (hero < 0 || hero >= d.NumCharacter) return;
+  CHARDESC &c = d.hero[hero];
+  b.heroHp = c.HP();
+  b.strength = c.Attributes[Strength].Current();
+  b.dexterity = c.Attributes[Dexterity].Current();
+  b.luck = c.Attributes[Luck].Current();
+  b.luckMin = c.Attributes[Luck].Minimum();
+  b.luckMax = c.Attributes[Luck].Maximum();
+  b.load = c.load;
+  b.maxLoad = MaxLoad(&c);
+  b.sleeping = d.PartySleeping != 0;
+  b.stamina = c.Stamina();
+  b.maxStamina = c.MaxStamina();
+  b.wounds = c.ouches;
+  RN hand = c.Possession(1);
+  if (hand != RNnul)
+  {
+    b.handObject = GetBasicObjectType(hand);
+    b.handWeight = GetObjectWeight(hand);
+    OBJ_NAME_INDEX name = hand.NameIndex();
+    b.diamondEdge = name == objNI_DiamondEdge;
+    b.executioner = name == objNI_Executioner;
+    b.vorpalBlade = name == objNI_VorpalBlade;
+    if (hand.dbType() == dbWEAPON)
+    {
+      b.handWeapon = GetRecordAddressDB5(hand)->weaponType();
+      const WEAPONDESC *w = TAG0099d2(hand);
+      b.weaponDamage = w->damage;
+      b.weaponClass = w->uByte1;
+    }
+  }
+  b.masterySkill = DetermineMastery(hero, skill);
+  b.mastery4 = DetermineMastery(hero, 4);
+  b.mastery10 = DetermineMastery(hero, 10);
+  b.mastery11 = DetermineMastery(hero, 11);
+}
+
+void ProbeBlowResolved(int damage, int staminaAdjust, int skillAdjust)
+{
+  if (!blowOpen) return;
+  blow.resolved = 1;
+  blow.seedResolved = d.RandomNumber;
+  blow.callsResolved = numRandomCalls;
+  blow.damage = damage;
+  blow.staminaAdjust = staminaAdjust;
+  blow.skillAdjust = skillAdjust;
+  if (blow.hero >= 0 && blow.hero < d.NumCharacter)
+    blow.luckAfter = d.hero[blow.hero].Attributes[Luck].Current();
+}
+
+void ProbeBlowApplied(int monster, int died)
+{
+  if (!blowOpen) return;
+  blow.applied = 1;
+  blow.died = died;
+  blow.callsApplied = numRandomCalls;
+  // DamageMonster compacts the list when a member dies and deletes the
+  // record with its last member.
+  if (died != ALL_MONSTERS_DIED) groupHp(monster, blow.hpAfter);
+  closeBlow();
+}
+#endif
+
 // The live click handler consumes the last position sampled on a VBL.
 // The OS receiving a motion event alone does not confirm this happened.
 void ProbePointer(int x, int y)
@@ -271,8 +394,14 @@ void ProbeTick()
       s << (skill ? "," : "") << DetermineMastery(actor, skill);
     s << "]}";
   }
-  s << R"(,"deaths":[)" << deaths << R"(],"party":[)";
+  s << R"(,"deaths":[)" << deaths << ']';
   deaths.clear();
+#ifdef CSB_COMBAT_PROBE
+  closeBlow();
+  s << R"(,"blows":[)" << blows << ']';
+  blows.clear();
+#endif
+  s << R"(,"party":[)";
   for (int i=0; i<d.NumCharacter; ++i)
   {
     CHARDESC &c = d.hero[i];

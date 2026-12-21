@@ -512,6 +512,9 @@ void PhysicalAttackFilter(ATTACKPARAMETERS *pParam, FILTER *pFilter, const char 
   CallAttackFilter(pFilter, pParam, 1);
   if (pParam->monsterUnderAttack == 0) return;
   objMon.ConstructFromInteger(pParam->monsterUnderAttack);
+  ProbeBlowResolved(pParam->attdep.physicalAttack.monsterDamage,
+                    pParam->attdep.physicalAttack.staminaAdjust,
+                    pParam->attdep.physicalAttack.skillAdjust);
   if (!staminaAfterDamage) ApplyAttackSkillAndStamina(pParam);
   // The same number DeterminePhysicalAttackDamage returns for the attack panel to show
   AutoMap_OnMonsterDamageShown(pParam->monsterUnderAttack,
@@ -530,6 +533,7 @@ void PhysicalAttackFilter(ATTACKPARAMETERS *pParam, FILTER *pFilter, const char 
                       false,
                       NULL);
   HeroStats_EndMonsterBlow();
+  ProbeBlowApplied(pParam->monsterUnderAttack, monsterDamageResult);
   if (staminaAfterDamage)
   { // Before 9.9: DamageMonster, AdjustSkills, then AdjustStamina(4 + random)
     pParam->attdep.physicalAttack.staminaAdjust = 0;
@@ -599,6 +603,9 @@ i32 DeterminePhysicalAttackDamage(
 //;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
   pchA3 = &d.hero[pParam->charIdx];
   objMon.ConstructFromInteger(pParam->monsterUnderAttack);
+  ProbeBlowStart(pParam->charIdx, pParam->attackType, pParam->skillNumber, P7, P8,
+                 vorpalOrDisrupt, pParam->monsterUnderAttack,
+                 pParam->attdep.physicalAttack.attackedMonsterOrdinal);
   //DB4A2 = pMonster;
   if (pParam->charIdx >= d.NumCharacter)
   {

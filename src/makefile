@@ -34,6 +34,8 @@ else
 	ldflags := -g -fsanitize=address
 endif
 options += -Isdl_sound -Iimgui
+# "make PROBE_FLAGS=-DCSB_COMBAT_PROBE" builds the separate read-only combat probe.
+options += $(PROBE_FLAGS)
 gincludes := \
                $(shell pkg-config --cflags sdl2)
 libs :=  $(shell sdl2-config --libs)
